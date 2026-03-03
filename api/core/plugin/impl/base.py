@@ -49,6 +49,44 @@ elif isinstance(_plugin_daemon_timeout_config, httpx.Timeout):
 else:
     plugin_daemon_request_timeout = httpx.Timeout(_plugin_daemon_timeout_config)
 
+
+def _build_plugin_daemon_client() -> httpx.Client:
+    """Build an httpx.Client for plugin daemon requests with proxy mounts from dify_config.
+
+    Proxy priority (highest to lowest) per scheme:
+      PLUGIN_HTTP_PROXY > HTTP_PROXY > http_proxy  (for HTTP)
+      PLUGIN_HTTPS_PROXY > HTTPS_PROXY > https_proxy  (for HTTPS)
+      PLUGIN_NO_PROXY > NO_PROXY > no_proxy  (hosts that bypass the proxy)
+
+    All three env var variants are read via pydantic AliasChoices on PluginConfig, so
+    dify_config already presents the winning value; no os.environ reads here.
+    """
+    mounts: dict[str, httpx.BaseTransport | None] = {}
+
+    http_proxy: str | None = getattr(dify_config, "PLUGIN_HTTP_PROXY", None)
+    https_proxy: str | None = getattr(dify_config, "PLUGIN_HTTPS_PROXY", None)
+    no_proxy: str | None = getattr(dify_config, "PLUGIN_NO_PROXY", None)
+
+    if http_proxy:
+        mounts["http://"] = httpx.HTTPTransport(proxy=http_proxy)
+    if https_proxy:
+        mounts["https://"] = httpx.HTTPTransport(proxy=https_proxy)
+
+    # Per-host no-proxy overrides: a more-specific mount takes precedence over "http://"
+    if no_proxy and (http_proxy or https_proxy):
+        for host in no_proxy.split(","):
+            host = host.strip()
+            if host:
+                # Use None to signal "no transport / skip proxy" for this host pattern.
+                # httpx interprets None as "use no transport", effectively bypassing the proxy.
+                mounts[f"https://{host}"] = httpx.HTTPTransport()
+                mounts[f"http://{host}"] = httpx.HTTPTransport()
+
+    return httpx.Client(mounts=mounts)
+
+
+_plugin_daemon_client = _build_plugin_daemon_client()
+
 T = TypeVar("T", bound=(BaseModel | dict[str, Any] | list[Any] | bool | str))
 
 logger = logging.getLogger(__name__)
@@ -83,7 +121,7 @@ class BasePluginClient:
             request_kwargs["content"] = prepared_data
 
         try:
-            response = httpx.request(**request_kwargs)
+            response = _plugin_daemon_client.request(**request_kwargs)
         except httpx.RequestError:
             logger.exception("Request to Plugin Daemon Service failed")
             raise PluginDaemonInnerError(code=-500, message="Request to Plugin Daemon Service failed")
@@ -170,7 +208,7 @@ class BasePluginClient:
             stream_kwargs["content"] = prepared_data
 
         try:
-            with httpx.stream(**stream_kwargs) as response:
+            with _plugin_daemon_client.stream(**stream_kwargs) as response:
                 for raw_line in response.iter_lines():
                     if not raw_line:
                         continue

@@ -19,6 +19,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
+import core.plugin.impl.base as plugin_base_module
 from core.model_runtime.errors.invoke import (
     InvokeAuthorizationError,
     InvokeBadRequestError,
@@ -114,7 +115,7 @@ class TestPluginRuntimeExecution:
         mock_response.status_code = 200
         mock_response.json.return_value = {"result": "success"}
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             response = plugin_client._request("GET", "plugin/test-tenant/management/list")
 
@@ -132,7 +133,7 @@ class TestPluginRuntimeExecution:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("GET", "plugin/test-tenant/test")
 
@@ -143,7 +144,8 @@ class TestPluginRuntimeExecution:
     def test_request_connection_error(self, plugin_client, mock_config):
         """Test handling of connection errors during request."""
         # Arrange
-        with patch("httpx.request", side_effect=httpx.RequestError("Connection failed")):
+        err = httpx.RequestError("Connection failed")
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", side_effect=err):
             # Act & Assert
             with pytest.raises(PluginDaemonInnerError) as exc_info:
                 plugin_client._request("GET", "plugin/test-tenant/test")
@@ -182,7 +184,7 @@ class TestPluginRuntimeSandboxIsolation:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": True}
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("GET", "plugin/test-tenant/test")
 
@@ -201,7 +203,7 @@ class TestPluginRuntimeSandboxIsolation:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": {"result": "isolated_execution"}}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = plugin_client._request_with_plugin_daemon_response(
                 "POST", "plugin/test-tenant/dispatch/tool/invoke", TestResponse, data={"tool": "test"}
@@ -218,7 +220,7 @@ class TestPluginRuntimeSandboxIsolation:
         error_message = json.dumps({"error_type": "PluginDaemonUnauthorizedError", "message": "Unauthorized access"})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonUnauthorizedError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -234,7 +236,7 @@ class TestPluginRuntimeSandboxIsolation:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginPermissionDeniedError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/test", bool)
@@ -272,7 +274,7 @@ class TestPluginRuntimeResourceLimits:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("GET", "plugin/test-tenant/test")
 
@@ -283,7 +285,8 @@ class TestPluginRuntimeResourceLimits:
     def test_timeout_error_handling(self, plugin_client, mock_config):
         """Test handling of timeout errors."""
         # Arrange
-        with patch("httpx.request", side_effect=httpx.TimeoutException("Request timeout")):
+        err = httpx.TimeoutException("Request timeout")
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", side_effect=err):
             # Act & Assert
             with pytest.raises(PluginDaemonInnerError) as exc_info:
                 plugin_client._request("GET", "plugin/test-tenant/test")
@@ -292,7 +295,8 @@ class TestPluginRuntimeResourceLimits:
     def test_streaming_request_timeout(self, plugin_client, mock_config):
         """Test timeout handling for streaming requests."""
         # Arrange
-        with patch("httpx.stream", side_effect=httpx.TimeoutException("Stream timeout")):
+        err = httpx.TimeoutException("Stream timeout")
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream", side_effect=err):
             # Act & Assert
             with pytest.raises(PluginDaemonInnerError) as exc_info:
                 list(plugin_client._stream_request("POST", "plugin/test-tenant/stream"))
@@ -308,7 +312,7 @@ class TestPluginRuntimeResourceLimits:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonInternalServerError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/test", bool)
@@ -352,7 +356,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(InvokeRateLimitError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -371,7 +375,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(InvokeAuthorizationError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -390,7 +394,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(InvokeBadRequestError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -409,7 +413,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(InvokeConnectionError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -428,7 +432,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(InvokeServerUnavailableError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -446,7 +450,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": json.dumps(invoke_error)})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(CredentialsValidateFailedError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/validate", bool)
@@ -462,7 +466,7 @@ class TestPluginRuntimeErrorHandling:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginNotFoundError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/get", bool)
@@ -478,7 +482,7 @@ class TestPluginRuntimeErrorHandling:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginUniqueIdentifierError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/install", bool)
@@ -494,7 +498,7 @@ class TestPluginRuntimeErrorHandling:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonBadRequestError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/test", bool)
@@ -508,7 +512,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginDaemonNotFoundError", "message": "Resource not found"})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonNotFoundError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/resource", bool)
@@ -526,7 +530,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "PluginInvokeError", "message": invoke_error_message})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginInvokeError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/invoke", bool)
@@ -540,7 +544,7 @@ class TestPluginRuntimeErrorHandling:
         error_message = json.dumps({"error_type": "UnknownErrorType", "message": "Unknown error occurred"})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(Exception) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("POST", "plugin/test-tenant/test", bool)
@@ -555,7 +559,7 @@ class TestPluginRuntimeErrorHandling:
             "Server Error", request=MagicMock(), response=mock_response
         )
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(httpx.HTTPStatusError):
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -567,7 +571,7 @@ class TestPluginRuntimeErrorHandling:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(ValueError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -610,7 +614,7 @@ class TestPluginRuntimeCommunication:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": {"value": "test", "count": 42}}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = plugin_client._request_with_plugin_daemon_response(
                 "POST", "plugin/test-tenant/test", TestModel, data={"input": "data"}
@@ -637,7 +641,7 @@ class TestPluginRuntimeCommunication:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -667,7 +671,7 @@ class TestPluginRuntimeCommunication:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -689,7 +693,8 @@ class TestPluginRuntimeCommunication:
     def test_streaming_connection_error(self, plugin_client, mock_config):
         """Test connection error during streaming."""
         # Arrange
-        with patch("httpx.stream", side_effect=httpx.RequestError("Stream connection failed")):
+        err = httpx.RequestError("Stream connection failed")
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream", side_effect=err):
             # Act & Assert
             with pytest.raises(PluginDaemonInnerError) as exc_info:
                 list(plugin_client._stream_request("POST", "plugin/test-tenant/stream"))
@@ -707,7 +712,7 @@ class TestPluginRuntimeCommunication:
         mock_response.status_code = 200
         mock_response.json.return_value = {"status": "success", "data": {"key": "value"}}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = plugin_client._request_with_model("GET", "plugin/test-tenant/direct", DirectModel)
 
@@ -732,7 +737,7 @@ class TestPluginRuntimeCommunication:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -764,7 +769,7 @@ class TestPluginRuntimeCommunication:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -814,7 +819,7 @@ class TestPluginToolManagerIntegration:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -844,7 +849,7 @@ class TestPluginToolManagerIntegration:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -868,7 +873,7 @@ class TestPluginToolManagerIntegration:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -892,7 +897,7 @@ class TestPluginToolManagerIntegration:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -945,7 +950,7 @@ class TestPluginInstallerIntegration:
             },
         }
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.list_plugins("test-tenant")
 
@@ -959,7 +964,7 @@ class TestPluginInstallerIntegration:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": True}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.uninstall("test-tenant", "plugin-installation-id")
 
@@ -973,7 +978,7 @@ class TestPluginInstallerIntegration:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": True}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.fetch_plugin_by_identifier("test-tenant", "plugin-identifier")
 
@@ -1012,7 +1017,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response.status_code = 200
         mock_response.json.side_effect = json.JSONDecodeError("Invalid JSON", "", 0)
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(ValueError):
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -1025,7 +1030,7 @@ class TestPluginRuntimeEdgeCases:
         # Missing required fields in response
         mock_response.json.return_value = {"invalid": "structure"}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(ValueError):
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -1041,7 +1046,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1065,7 +1070,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("POST", "plugin/test-tenant/upload", data=b"binary data")
 
@@ -1081,7 +1086,7 @@ class TestPluginRuntimeEdgeCases:
 
         files = {"file": ("test.txt", b"file content", "text/plain")}
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("POST", "plugin/test-tenant/upload", files=files)
 
@@ -1095,7 +1100,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = []
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1115,7 +1120,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act & Assert
@@ -1136,7 +1141,7 @@ class TestPluginRuntimeEdgeCases:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": -1, "message": "Plain text error message", "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(ValueError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -1174,7 +1179,7 @@ class TestPluginRuntimeAdvancedScenarios:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": True}
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             for i in range(5):
                 result = plugin_client._request_with_plugin_daemon_response("GET", f"plugin/test-tenant/test/{i}", bool)
@@ -1203,7 +1208,7 @@ class TestPluginRuntimeAdvancedScenarios:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": complex_data}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = plugin_client._request_with_plugin_daemon_response(
                 "POST", "plugin/test-tenant/complex", ComplexModel
@@ -1231,7 +1236,7 @@ class TestPluginRuntimeAdvancedScenarios:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1262,7 +1267,7 @@ class TestPluginRuntimeAdvancedScenarios:
             mock_response.status_code = 200
             return mock_response
 
-        with patch("httpx.request", side_effect=side_effect):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", side_effect=side_effect):
             # Act & Assert - First two calls should fail
             with pytest.raises(PluginDaemonInnerError):
                 plugin_client._request("GET", "plugin/test-tenant/test")
@@ -1286,7 +1291,7 @@ class TestPluginRuntimeAdvancedScenarios:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("GET", "plugin/test-tenant/test", headers=custom_headers)
 
@@ -1312,7 +1317,7 @@ class TestPluginRuntimeAdvancedScenarios:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1359,7 +1364,7 @@ class TestPluginRuntimeSecurityAndValidation:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request("GET", "plugin/test-tenant/test")
 
@@ -1381,7 +1386,7 @@ class TestPluginRuntimeSecurityAndValidation:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": True}
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request_with_plugin_daemon_response(
                 "POST",
@@ -1403,7 +1408,7 @@ class TestPluginRuntimeSecurityAndValidation:
         error_message = json.dumps({"error_type": "PluginDaemonUnauthorizedError", "message": "Invalid API key"})
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonUnauthorizedError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response("GET", "plugin/test-tenant/test", bool)
@@ -1424,7 +1429,7 @@ class TestPluginRuntimeSecurityAndValidation:
         )
         mock_response.json.return_value = {"code": -1, "message": error_message, "data": None}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert
             with pytest.raises(PluginDaemonBadRequestError) as exc_info:
                 plugin_client._request_with_plugin_daemon_response(
@@ -1438,7 +1443,7 @@ class TestPluginRuntimeSecurityAndValidation:
         mock_response = MagicMock()
         mock_response.status_code = 200
 
-        with patch("httpx.request", return_value=mock_response) as mock_request:
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_request:
             # Act
             plugin_client._request(
                 "POST", "plugin/test-tenant/test", headers={"Content-Type": "application/json"}, data={"key": "value"}
@@ -1489,7 +1494,7 @@ class TestPluginRuntimePerformanceScenarios:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1524,7 +1529,7 @@ class TestPluginRuntimePerformanceScenarios:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act - Process chunks one by one
@@ -1539,7 +1544,8 @@ class TestPluginRuntimePerformanceScenarios:
     def test_timeout_with_slow_response(self, plugin_client, mock_config):
         """Test timeout handling with slow response simulation."""
         # Arrange
-        with patch("httpx.request", side_effect=httpx.TimeoutException("Request timed out after 30s")):
+        err = httpx.TimeoutException("Request timed out after 30s")
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", side_effect=err):
             # Act & Assert
             with pytest.raises(PluginDaemonInnerError) as exc_info:
                 plugin_client._request("GET", "plugin/test-tenant/slow-endpoint")
@@ -1554,7 +1560,7 @@ class TestPluginRuntimePerformanceScenarios:
 
         request_results = []
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act - Simulate 10 concurrent requests
             for i in range(10):
                 result = plugin_client._request_with_plugin_daemon_response(
@@ -1612,7 +1618,7 @@ class TestPluginToolManagerAdvanced:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1641,7 +1647,7 @@ class TestPluginToolManagerAdvanced:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1673,7 +1679,7 @@ class TestPluginToolManagerAdvanced:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1704,7 +1710,7 @@ class TestPluginToolManagerAdvanced:
         mock_response = MagicMock()
         mock_response.iter_lines.return_value = [line.encode("utf-8") for line in stream_data]
 
-        with patch("httpx.stream") as mock_stream:
+        with patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream:
             mock_stream.return_value.__enter__.return_value = mock_response
 
             # Act
@@ -1770,7 +1776,7 @@ class TestPluginInstallerAdvanced:
             },
         }
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.upload_pkg("test-tenant", plugin_package, verify_signature=False)
 
@@ -1788,7 +1794,7 @@ class TestPluginInstallerAdvanced:
             "data": {"content": "# Plugin README\n\nThis is a test plugin.", "language": "en"},
         }
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.fetch_plugin_readme("test-tenant", "test-org/test-plugin", "en")
 
@@ -1807,7 +1813,7 @@ class TestPluginInstallerAdvanced:
 
         mock_response.raise_for_status = raise_for_status
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act & Assert - Should raise HTTPStatusError for 404
             with pytest.raises(httpx.HTTPStatusError):
                 installer.fetch_plugin_readme("test-tenant", "test-org/test-plugin", "en")
@@ -1826,7 +1832,7 @@ class TestPluginInstallerAdvanced:
             },
         }
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.list_plugins_with_total("test-tenant", page=2, page_size=20)
 
@@ -1848,7 +1854,7 @@ class TestPluginInstallerAdvanced:
         mock_response.status_code = 200
         mock_response.json.return_value = {"code": 0, "message": "", "data": [True, False]}
 
-        with patch("httpx.request", return_value=mock_response):
+        with patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response):
             # Act
             result = installer.check_tools_existence("test-tenant", provider_ids)
 
@@ -1856,3 +1862,168 @@ class TestPluginInstallerAdvanced:
             assert len(result) == 2
             assert result[0] is True
             assert result[1] is False
+
+
+class TestProxyEnvironmentVariableHandling:
+    """Tests for HTTP proxy environment variable handling in plugin daemon client.
+
+    Verifies that _build_plugin_daemon_client() correctly reads proxy settings from
+    PLUGIN_HTTP_PROXY / HTTP_PROXY / http_proxy (and HTTPS / NO_PROXY variants) via
+    dify_config so that plugin daemon traffic is routed through the configured proxy.
+    """
+
+    @staticmethod
+    def _mount_patterns(client: httpx.Client) -> set[str]:
+        """Return the set of URL pattern strings registered in the client's mount table.
+
+        httpx stores _mounts as dict[URLPattern, transport] where URLPattern objects
+        hold their pattern string in the private ._pattern attribute; str() returns the
+        repr, so ._pattern must be accessed directly.
+        """
+        return {k.pattern for k in client._mounts}
+
+    def test_no_proxy_configured_creates_empty_mounts_client(self):
+        """When no proxy env vars are set, the client uses an empty mounts dict."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = None
+            mock_config.PLUGIN_HTTPS_PROXY = None
+            mock_config.PLUGIN_NO_PROXY = None
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        assert isinstance(client, httpx.Client)
+        # No proxy mounts added — only default httpx mounts remain
+        patterns = self._mount_patterns(client)
+        assert "http://" not in patterns
+        assert "https://" not in patterns
+
+    def test_http_proxy_creates_http_mount(self):
+        """PLUGIN_HTTP_PROXY sets a proxy transport for the http:// mount."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_HTTPS_PROXY = None
+            mock_config.PLUGIN_NO_PROXY = None
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        assert isinstance(client, httpx.Client)
+        assert "http://" in self._mount_patterns(client)
+
+    def test_https_proxy_creates_https_mount(self):
+        """PLUGIN_HTTPS_PROXY sets a proxy transport for the https:// mount."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = None
+            mock_config.PLUGIN_HTTPS_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_NO_PROXY = None
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        assert isinstance(client, httpx.Client)
+        assert "https://" in self._mount_patterns(client)
+
+    def test_both_http_and_https_proxy(self):
+        """When both proxies are set, both mounts are present."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_HTTPS_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_NO_PROXY = None
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        patterns = self._mount_patterns(client)
+        assert "http://" in patterns
+        assert "https://" in patterns
+
+    def test_no_proxy_hosts_add_per_host_mounts(self):
+        """PLUGIN_NO_PROXY adds host-specific mounts that bypass the proxy."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_HTTPS_PROXY = "http://proxy.example.com:8080"
+            mock_config.PLUGIN_NO_PROXY = "localhost,127.0.0.1,internal.svc"
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        patterns = self._mount_patterns(client)
+        # Proxy-level mounts present
+        assert "http://" in patterns
+        assert "https://" in patterns
+        # Per-host no-proxy overrides present
+        assert "http://localhost" in patterns
+        assert "https://localhost" in patterns
+        assert "http://127.0.0.1" in patterns
+        assert "https://127.0.0.1" in patterns
+        assert "http://internal.svc" in patterns
+        assert "https://internal.svc" in patterns
+
+    def test_no_proxy_without_proxy_does_not_add_mounts(self):
+        """PLUGIN_NO_PROXY has no effect when no proxy is configured."""
+        with patch("core.plugin.impl.base.dify_config") as mock_config:
+            mock_config.PLUGIN_HTTP_PROXY = None
+            mock_config.PLUGIN_HTTPS_PROXY = None
+            mock_config.PLUGIN_NO_PROXY = "localhost,127.0.0.1"
+
+            client = plugin_base_module._build_plugin_daemon_client()
+
+        patterns = self._mount_patterns(client)
+        assert "http://localhost" not in patterns
+        assert "https://localhost" not in patterns
+
+    def test_module_level_client_uses_config(self):
+        """The module-level _plugin_daemon_client is an httpx.Client instance."""
+        assert isinstance(plugin_base_module._plugin_daemon_client, httpx.Client)
+
+    def test_request_uses_module_client(self):
+        """_request() calls the module-level client, not bare httpx.request()."""
+        client = BasePluginClient()
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+
+        with (
+            patch("core.plugin.impl.base.dify_config.PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
+            patch("core.plugin.impl.base.dify_config.PLUGIN_DAEMON_KEY", "test-key"),
+            patch("core.plugin.impl.base._plugin_daemon_client.request", return_value=mock_response) as mock_req,
+        ):
+            response = client._request("GET", "plugin/test-tenant/test")
+
+        assert response.status_code == 200
+        mock_req.assert_called_once()
+
+    def test_stream_uses_module_client(self):
+        """_stream_request() calls the module-level client, not bare httpx.stream()."""
+        client = BasePluginClient()
+        mock_response = MagicMock()
+        mock_response.iter_lines.return_value = []
+
+        with (
+            patch("core.plugin.impl.base.dify_config.PLUGIN_DAEMON_URL", "http://127.0.0.1:5002"),
+            patch("core.plugin.impl.base.dify_config.PLUGIN_DAEMON_KEY", "test-key"),
+            patch("core.plugin.impl.base._plugin_daemon_client.stream") as mock_stream,
+        ):
+            mock_stream.return_value.__enter__.return_value = mock_response
+            list(client._stream_request("POST", "plugin/test-tenant/stream"))
+
+        mock_stream.assert_called_once()
+
+    def test_proxy_config_read_from_dify_config_not_environ(self):
+        """Proxy settings come from dify_config, not from os.environ directly."""
+        # Arrange: set a proxy in dify_config but not in os.environ
+        import os
+
+        env_backup = os.environ.copy()
+        # Ensure no stray proxy vars in the environment for this test
+        for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+            os.environ.pop(var, None)
+
+        try:
+            with patch("core.plugin.impl.base.dify_config") as mock_config:
+                mock_config.PLUGIN_HTTP_PROXY = "http://dify-proxy.internal:3128"
+                mock_config.PLUGIN_HTTPS_PROXY = None
+                mock_config.PLUGIN_NO_PROXY = None
+
+                client = plugin_base_module._build_plugin_daemon_client()
+
+            # The http:// mount must be present because dify_config has the proxy value
+            assert "http://" in self._mount_patterns(client)
+        finally:
+            os.environ.clear()
+            os.environ.update(env_backup)
