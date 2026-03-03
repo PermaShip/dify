@@ -270,6 +270,27 @@ class PluginConfig(BaseSettings):
         default=50 * 1024 * 1024,
     )
 
+    PLUGIN_HTTP_PROXY: str | None = Field(
+        description="Proxy URL for HTTP requests to the plugin daemon. "
+        "Takes precedence over HTTP_PROXY / http_proxy environment variables.",
+        validation_alias=AliasChoices("PLUGIN_HTTP_PROXY", "HTTP_PROXY", "http_proxy"),
+        default=None,
+    )
+
+    PLUGIN_HTTPS_PROXY: str | None = Field(
+        description="Proxy URL for HTTPS requests to the plugin daemon. "
+        "Takes precedence over HTTPS_PROXY / https_proxy environment variables.",
+        validation_alias=AliasChoices("PLUGIN_HTTPS_PROXY", "HTTPS_PROXY", "https_proxy"),
+        default=None,
+    )
+
+    PLUGIN_NO_PROXY: str | None = Field(
+        description="Comma-separated list of hosts that bypass the proxy for plugin daemon requests. "
+        "Takes precedence over NO_PROXY / no_proxy environment variables.",
+        validation_alias=AliasChoices("PLUGIN_NO_PROXY", "NO_PROXY", "no_proxy"),
+        default=None,
+    )
+
 
 class MarketplaceConfig(BaseSettings):
     """
