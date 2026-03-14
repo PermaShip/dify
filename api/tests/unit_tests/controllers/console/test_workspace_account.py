@@ -12,6 +12,7 @@ from controllers.console.workspace.account import (
     CheckEmailUnique,
 )
 from models import Account
+from models.account import AccountStatus
 from services.account_service import AccountService
 
 
@@ -33,7 +34,7 @@ def _build_account(email: str, account_id: str = "acc", tenant: object | None = 
     account = Account(name=account_id, email=email)
     account.email = email
     account.id = account_id
-    account.status = "active"
+    account.status = AccountStatus.ACTIVE
     account._current_tenant = tenant_obj
     return account
 
