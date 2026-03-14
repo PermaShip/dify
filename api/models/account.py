@@ -104,7 +104,10 @@ class Account(UserMixin, TypeBase):
     last_active_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.current_timestamp(), nullable=False, init=False
     )
-    status: Mapped[str] = mapped_column(String(16), server_default=sa.text("'active'"), default="active")
+    # StrEnum stored as VARCHAR(16); DB loads produce strings that _normalize_status converts back to AccountStatus.
+    status: Mapped[AccountStatus] = mapped_column(
+        String(16), server_default=sa.text("'active'"), default=AccountStatus.ACTIVE
+    )
     initialized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.current_timestamp(), nullable=False, init=False
@@ -117,10 +120,10 @@ class Account(UserMixin, TypeBase):
     _current_tenant: "Tenant | None" = field(default=None, init=False)
 
     @validates("status")
-    def _normalize_status(self, _key: str, value: str | AccountStatus) -> str:
+    def _normalize_status(self, _key: str, value: str | AccountStatus) -> AccountStatus:
         if isinstance(value, AccountStatus):
-            return value.value
-        return value
+            return value
+        return AccountStatus(value)
 
     @property
     def is_password_set(self):

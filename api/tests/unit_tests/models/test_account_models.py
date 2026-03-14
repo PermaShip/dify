@@ -39,7 +39,7 @@ class TestAccountModelValidation:
         assert account.email == "test@example.com"
         assert account.password == "hashed_password"
         assert account.password_salt == "salt_value"
-        assert account.status == "active"  # Default value
+        assert account.status == AccountStatus.ACTIVE  # Default value
 
     def test_account_creation_with_optional_fields(self):
         """Test creating an account with optional fields."""
@@ -98,7 +98,7 @@ class TestAccountModelValidation:
         )
 
         # Assert
-        assert account.status == "active"
+        assert account.status == AccountStatus.ACTIVE
 
     def test_account_get_status_method(self):
         """Test the get_status method returns AccountStatus enum."""
